@@ -6,6 +6,7 @@
   <title>كاشير المحل</title>
   <script src="https://unpkg.com/html5-qrcode" defer></script><link rel="manifest" href="/pos-cashier/manifest.json">
 <meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="/pos-cashier/manifest.json">
 
   <style>
     :root {
@@ -590,5 +591,12 @@
     renderPosProducts();
     renderCart();
   </script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/pos-cashier/sw.js').catch(() => {});
+    });
+  }
+</script>
 </body>
 </html>
