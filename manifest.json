@@ -1,0 +1,11 @@
+{
+  "name": "كاشير المحل - POS",
+  "short_name": "كاشير المحل",
+  "start_url": "/pos-cashier/",
+  "scope": "/pos-cashier/",
+  "display": "standalone",
+  "background_color": "#f4f7f6",
+  "theme_color": "#0f766e",
+  "lang": "ar",
+  "dir": "rtl"
+}
