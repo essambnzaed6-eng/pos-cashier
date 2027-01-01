@@ -7,12 +7,13 @@
 <title>كاشير المحل - نظام نقاط البيع</title>
 <link rel="manifest" href="manifest.json">
 <script src="https://unpkg.com/html5-qrcode"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
 <style>
 *{font-family:'Cairo',sans-serif;margin:0;padding:0;box-sizing:border-box}
 body{background:#f4f6f8;color:#0f172a;min-height:100vh;padding-bottom:5rem;transition:.3s}
 body.dark{background:#0f172a;color:#f1f5f9}
-body.dark .card,body.dark header,body.dark nav,body.dark footer{background:#1e293b;border-color:#334155}
+body.dark .card,body.dark header,body.dark footer{background:#1e293b;border-color:#334155}
 body.dark input,body.dark select{background:#334155;color:#f1f5f9;border-color:#475569}
 body.dark .product-item{background:#1e293b;border-color:#334155}
 body.dark table th{background:#334155}
@@ -89,6 +90,8 @@ footer button.active{color:#115e59}
 footer button span{font-size:1.2rem}
 .qr-box{text-align:center;padding:1rem;background:#f0fdfa;border-radius:1rem}
 .qr-box img{width:220px;height:220px;margin:.75rem auto;display:block;border-radius:.75rem}
+.qr-box svg{margin:.5rem auto;display:block;max-width:100%}
+.barcode-box{background:#fff;padding:1rem;border-radius:.5rem;margin:.5rem 0}
 @media (max-width:640px){
   header h1{font-size:1.1rem}
   h2{font-size:1.1rem}
@@ -211,7 +214,7 @@ footer button span{font-size:1.2rem}
 <div class="modal" id="qrModal">
   <div class="modal-content">
     <div class="modal-header">
-      <h2>📱 QR للمنتج</h2>
+      <h2>📱 QR + Barcode للمنتج</h2>
       <button class="close-btn" onclick="closeQRModal()">×</button>
     </div>
     <div id="qrContent"></div>
@@ -236,7 +239,7 @@ footer button span{font-size:1.2rem}
 </footer>
 
 <script>
- // ========== DATA ==========
+  // ========== DATA ==========
 const STORAGE_KEY = 'pos_cashier_v2';
 let DB = {
   products: [],
@@ -418,8 +421,9 @@ function openProductForm(id=null) {
     <div class="form-group"><label>اسم المنتج *</label><input id="pfName" value="${p ? esc(p.name) : ''}"></div>
     <div class="form-group"><label>الباركود</label>
       <div style="display:flex;gap:.5rem">
-        <input id="pfBarcode" value="${p ? esc(p.barcode||'') : ''}">
-        <button class="btn btn-primary" onclick="scanBarcodeForField()">📷</button>
+        <input id="pfBarcode" value="${p ? esc(p.barcode||'') : ''}" placeholder="امسح أو اكتب">
+        <button class="btn btn-primary" style="padding:.5rem .7rem" onclick="scanBarcodeForField()" title="مسح">📷</button>
+        <button class="btn btn-success" style="padding:.5rem .7rem" onclick="generateBarcode()" title="توليد باركود">🎲</button>
       </div>
     </div>
     <div class="form-group"><label>القسم</label><input id="pfCategory" value="${p ? esc(p.category||'') : ''}"></div>
@@ -458,6 +462,18 @@ function deleteProduct(id) {
   toast('🗑️ تم الحذف');
 }
 function scanBarcodeForField() { openScanner('fillField'); }
+function generateBarcode() {
+  // Generate unique 13-digit barcode starting with 200
+  let code = '200';
+  while (code.length < 13) code += Math.floor(Math.random() * 10);
+  // Make sure it's unique
+  while (DB.products.some(p => p.barcode === code)) {
+    code = '200';
+    while (code.length < 13) code += Math.floor(Math.random() * 10);
+  }
+  document.getElementById('pfBarcode').value = code;
+  toast('🎲 باركود: ' + code);
+}
   // ========== REPORTS ==========
 function renderReports() {
   const stats = document.getElementById('repStats');
@@ -541,37 +557,53 @@ function printReceipt(saleId) {
   win.document.close();
 }
 
-// ========== QR CODE ==========
+// ========== QR + BARCODE ==========
 function showQR(id) {
   const p = DB.products.find(x => x.id === id);
   if (!p) return;
-  const qrText = encodeURIComponent(`${DB.settings.storeName} - ${p.name} - ${p.price} ${DB.settings.currency} - ${p.barcode || p.id}`);
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${qrText}`;
+  const barcodeValue = p.barcode || ('2000' + p.id.slice(-4));
+  const qrText = encodeURIComponent(`${DB.settings.storeName} - ${p.name} - ${p.price} ${DB.settings.currency}`);
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${qrText}`;
   document.getElementById('qrContent').innerHTML = `
     <div class="qr-box">
       <h3 style="font-weight:900">${esc(p.name)}</h3>
       <p style="color:#64748b;font-size:.85rem">${fmtMoney(p.price)}</p>
-      <img src="${qrUrl}" alt="QR">
+      <div style="margin:1rem 0"><img src="${qrUrl}" alt="QR"></div>
+      <div class="barcode-box"><svg id="barcodeSVG"></svg></div>
       <button class="btn btn-success btn-block" onclick="printQR('${id}')">🖨️ طباعة الملصق</button>
       <button class="btn btn-warning btn-block" style="margin-top:.5rem" onclick="closeQRModal()">إغلاق</button>
     </div>
   `;
   document.getElementById('qrModal').classList.add('open');
+  setTimeout(() => {
+    try {
+      JsBarcode("#barcodeSVG", barcodeValue, {
+        format: "CODE128", width: 2, height: 60, displayValue: true, fontSize: 14
+      });
+    } catch(e) { console.log(e); }
+  }, 100);
 }
 function closeQRModal() { document.getElementById('qrModal').classList.remove('open'); }
 function printQR(id) {
   const p = DB.products.find(x => x.id === id);
   if (!p) return;
-  const qrText = encodeURIComponent(`${DB.settings.storeName} - ${p.name} - ${p.price} ${DB.settings.currency} - ${p.barcode || p.id}`);
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${qrText}`;
+  const barcodeValue = p.barcode || ('2000' + p.id.slice(-4));
+  const qrText = encodeURIComponent(`${DB.settings.storeName} - ${p.name} - ${p.price} ${DB.settings.currency}`);
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${qrText}`;
   const win = window.open('', '_blank');
   win.document.write(`
     <html dir="rtl"><head><title>ملصق ${p.name}</title>
-    <style>body{font-family:Arial;text-align:center;padding:20px}h2{margin:5px 0}p{margin:5px 0;color:#555}img{width:200px;height:200px;margin:10px}</style></head>
-    <body>
+    <style>body{font-family:Arial;text-align:center;padding:20px}h2{margin:5px 0}p{margin:5px 0;color:#555}img{width:180px;height:180px;margin:10px}svg{margin:10px auto;display:block}</style>
+    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"><\/script>
+    </head><body>
       <h2>${esc(p.name)}</h2>
       <p>${fmtMoney(p.price)}</p>
-      <img src="${qrUrl}" onload="window.print()">
+      <img src="${qrUrl}">
+      <svg id="bc"></svg>
+      <script>
+        JsBarcode("#bc", "${barcodeValue}", {format:"CODE128",width:2,height:50,displayValue:true,fontSize:12});
+        window.onload = () => { window.print(); window.onafterprint = () => window.close(); };
+      <\/script>
       <p style="font-size:12px">${esc(DB.settings.storeName)}</p>
     </body></html>
   `);
